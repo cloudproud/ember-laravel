@@ -3,6 +3,13 @@
     "description": "Laravel request, job and command instrumentation for Ember",
     "type": "library",
     "license": "proprietary",
+    "repositories": {
+        "ember": {
+            "type": "git",
+            "url": "https://github.com/cloudproud/ember.php.git",
+            "only": ["cloudproud/ember.php"]
+        }
+    },
     "require": {
         "php": "^8.2",
         "cloudproud/ember.php": "^0.4",

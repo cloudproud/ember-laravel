@@ -1,0 +1,36 @@
+name: Laravel
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJSON(github.event_name == 'pull_request' && '["8.3"]' || '["8.2","8.3","8.4","8.5"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, mbstring, pdo_sqlite, sodium, xml
+          tools: composer:v2
+          coverage: none
+      - run: sudo apt-get update -qq && sudo apt-get install -y protobuf-compiler
+      - run: make lint ${{ github.event_name == 'pull_request' && 'test' || 'test-all' }}
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && matrix.php == '8.3'
+        with:
+          name: laravel
+          if-no-files-found: error
+          path: |
+            dist/ember-laravel.tar.gz
+            dist/SHA256SUMS
