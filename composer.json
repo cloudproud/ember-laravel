@@ -1,5 +1,5 @@
 {
-    "name": "cloudproud/ember-laravel",
+    "name": "cloudproud/ember.laravel",
     "description": "Laravel request, job and command instrumentation for Ember",
     "type": "library",
     "license": "proprietary",
