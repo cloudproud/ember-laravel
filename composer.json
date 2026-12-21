@@ -1,0 +1,19 @@
+{
+    "name": "cloudproud/ember-laravel",
+    "description": "Laravel request, job and command instrumentation for Ember",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "cloudproud/ember.php": "^0.4",
+        "laravel/framework": "^12.0 || ^13.0"
+    },
+    "autoload": {
+        "psr-4": { "Ember\\Laravel\\": "src/" }
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["Ember\\Laravel\\EmberServiceProvider"]
+        }
+    }
+}

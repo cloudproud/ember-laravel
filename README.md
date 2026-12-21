@@ -1,2 +1,83 @@
-# ember-laravel
-Laravel integration for Ember: route-aware HTTP capture, tracing and Artisan tools powered by the Ember PHP SDK.
+# Ember for Laravel
+
+Laravel 12 and 13 on PHP 8.2+ (subject to Laravel's own minimum). The provider adds route templates, optional
+principal IDs and spans to the Ember PHP SDK. It does not replace the PHP extension or database sensors.
+
+## Install
+
+From your Laravel project, register both public Git repositories. Composer only reads repository settings
+from the root project. You need Git and Composer, but no GitHub account or SSH key.
+
+```sh
+composer config repositories.ember git https://github.com/cloudproud/ember.php.git
+composer config repositories.ember-laravel git https://github.com/cloudproud/ember-laravel.git
+composer require cloudproud/ember-laravel:0.1.0
+```
+
+Composer installs the [Ember PHP SDK](https://github.com/cloudproud/ember.php) as a dependency.
+Laravel discovers `Ember\Laravel\EmberServiceProvider`
+automatically. Register it manually in `bootstrap/providers.php` only if you disabled discovery. Optionally
+publish `config/ember.php` with `php artisan vendor:publish --tag=ember-config`. Rebuild cached configuration
+after changes and restart long-lived workers. Capture is off until `EMBER_ENABLED=true`.
+
+## Pure PHP
+
+For low traffic, use 64-bit PHP with sodium and a private local queue. The worker also needs curl, OpenSSL,
+ctype and mbstring; on PHP 8.2–8.4 run `composer require 'phpseclib/phpseclib:^3.0.49'`. In `.env`:
+
+```dotenv
+EMBER_ENABLED=true
+EMBER_DRIVER=php
+EMBER_QUEUE_PATH=/var/lib/ember/shop
+EMBER_NODE=shop
+```
+
+Use a new empty directory owned by the account running PHP and the scheduler, outside the web root and backups.
+Place a service-scoped enrollment connection key outside the web root, accessible to the worker. Set its path
+only in the worker environment, never in Laravel's `.env`, a command argument or cached configuration:
+
+```sh
+mkdir -m 700 /var/lib/ember/shop
+export EMBER_WORKER_KEY_FILE=/etc/ember/shop.key
+php artisan ember:install
+php artisan ember:status
+php artisan ember:drain
+```
+
+`ember:install` prepares the local queue offline; it does not overwrite another identity. Run `ember:drain` every
+minute with that worker environment, **or** set `EMBER_SCHEDULE_DRAIN=true` and pass the environment to Laravel's
+existing scheduler. Use a dedicated scheduler account/environment if other scheduled commands are not trusted.
+One invocation attempts one batch. `ember:status` reports the CLI configuration and last known acknowledgement,
+not web-process health. Send a request to a matched route, drain, then check receipt on the service node.
+The PHP SDK's queue limits apply: 256 submissions, 15-minute expiry on drain, no retry of consumed losses.
+
+## Existing installations and other drivers
+
+- `EMBER_DRIVER=ini` (default): use the PHP SDK's `php.ini` settings. An existing auto-prepended SDK client is
+  reused. With `ember.so`, the extension owns HTTP capture and delivery; use the matching extension build for
+  route-aware HTTP operations. The provider cannot disable native capture. Keep operator-managed early capture
+  for requests that never bootstrap Laravel.
+- `EMBER_DRIVER=agent`: point `EMBER_SOCKET` at the local datagram socket (default `/run/ember/ember.sock`).
+- `EMBER_DRIVER=native`: set `EMBER_KEY_FILE`, `EMBER_NODE` and optionally `EMBER_NATIVE_LIBRARY`. Requires the
+  matching standalone library and FFI. Unlike the PHP worker, the native sender needs access to its key in the
+  service process. Incomplete explicit driver settings disable capture rather than selecting another transport.
+
+## What gets captured
+
+The HTTP operation uses the wire method and declared route, e.g. `POST /orders/{order}/refund`. Optional parameters
+use `{name}`. The requested path remains a field. Router misses with a 404 or 405 are not learned; a matched
+route returning 404 is ordinary traffic. Invalid templates and requests outside routing retain PHP script mapping.
+Set `EMBER_PRINCIPAL=true` to record the last authenticated identifier from Laravel's login/authentication events;
+this never overrides the operator's actor strategy. No guard is resolved on behalf of Ember.
+
+By default a matched route produces a server span with route-action, query and Laravel HTTP client spans.
+Query spans carry driver and recognized verb, not SQL or bindings. Outgoing requests carry method, not URL or
+body. Use `EMBER_TRACES=false` when another integration already produces spans. Supply the active Ember client
+to the PHP SDK's OpenTelemetry exporter and flush before the scope ends.
+
+Sequential Octane requests, queue jobs (including Horizon) and Artisan commands use the Composer SDK **without
+`ember.so` in the worker process**. PHP extension requests cannot be subdivided. Use one operation at a time
+per process; concurrent coroutines are not supported. Octane uses buffered response size, or Content-Length
+when available for streams. Nested synchronous work stays in its caller's scope. Worker loops, the scheduler and
+Ember commands are not command spans. Job and command spans are not HTTP invocations and do not produce route
+profiles. Job payloads, exception messages and command arguments are not span attributes.
