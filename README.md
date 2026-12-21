@@ -51,6 +51,11 @@ One invocation attempts one batch. `ember:status` reports the CLI configuration 
 not web-process health. Send a request to a matched route, drain, then check receipt on the service node.
 The PHP SDK's queue limits apply: 256 submissions, 15-minute expiry on drain, no retry of consumed losses.
 
+To send to a different edge API than the one in the connection key, set `EMBER_API_URL` (config key `api_url`),
+e.g. `EMBER_API_URL=https://edge.example.com`, for the PHP worker and the native sender. It follows the key URL's
+rules (http or https, loopback-only plain HTTP); an invalid value stops the worker or sender from starting. Empty
+uses the key's URL. With `EMBER_DRIVER=ini` a non-empty `api_url` replaces the `ember.api_url` ini setting.
+
 ## Existing installations and other drivers
 
 - `EMBER_DRIVER=ini` (default): use the PHP SDK's `php.ini` settings. An existing auto-prepended SDK client is

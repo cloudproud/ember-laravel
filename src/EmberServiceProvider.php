@@ -24,6 +24,9 @@ final class EmberServiceProvider extends ServiceProvider
                 $config = Config::fromIni();
                 $config->enabled = $enabled && $config->enabled;
                 $config->service = (string) $settings['service'];
+                if (trim((string) $settings['api_url']) !== '') {
+                    $config->apiUrl = trim((string) $settings['api_url']);
+                }
                 return $config;
             }
             // Incomplete configuration must not silently select the agent.
@@ -41,6 +44,7 @@ final class EmberServiceProvider extends ServiceProvider
                 node: $driver === 'native' ? (string) $settings['node'] : '',
                 nativeLibrary: (string) $settings['native_library'],
                 phpQueue: $driver === 'php' ? (string) $settings['queue_path'] : '',
+                apiUrl: trim((string) $settings['api_url']),
             );
         });
     }
