@@ -86,7 +86,7 @@ profiles. Job payloads, exception messages and command arguments are not span at
 ## Build and test
 
 Use GNU Make, Composer, Git, jq, protoc and matching PHP CLI and CGI binaries with curl, mbstring, XML,
-sodium and PDO SQLite. `make build` packages `dist/ember-laravel.tar.gz` and checksums. `make lint test`
+sodium and PDO SQLite. `make build` packages `dist/ember.laravel.tar.gz` and checksums. `make lint test`
 installs the archive in a fresh Laravel project. `make test-all` covers Laravel 12 and, on PHP 8.3+, 13.
 Set `PHP_SDK_DIR` to test an unpublished PHP checkout. The tests fetch the pinned protocol archive
 from `cloudproud/ember.runtime`; use `make runtime-update VERSION=vX.Y.Z` to upgrade it.

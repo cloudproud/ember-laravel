@@ -1,4 +1,4 @@
-PACKAGE_VERSION := 0.1.0
+PACKAGE_VERSION := 0.1.1
 PHP ?= php
 COMPOSER ?= composer
 LARAVEL ?= ^12.0 || ^13.0
@@ -10,9 +10,9 @@ build:
 	mkdir -p dist
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	  jq --arg version '$(PACKAGE_VERSION)' '.version = $$version' composer.json > "$$tmp/composer.json"; \
-	  tar --mtime=@0 --owner=0 --group=0 -czf dist/ember-laravel.tar.gz \
+	  tar --mtime=@0 --owner=0 --group=0 -czf dist/ember.laravel.tar.gz \
 	    README.md config/*.php src/*.php src/Console/*.php -C "$$tmp" composer.json
-	cd dist && sha256sum ember-laravel.tar.gz > SHA256SUMS
+	cd dist && sha256sum ember.laravel.tar.gz > SHA256SUMS
 
 include runtime.mk
 
@@ -35,8 +35,8 @@ CONSUMER = .require["laravel/framework"] = $$version | .repositories.ember = \
 # Install exactly the release archive and exercise Laravel's Composer discovery in a fresh application.
 test-consumer:
 	@set -e; app=$$(mktemp -d); trap 'rm -rf "$$app"' EXIT; \
-	  mkdir -p "$$app/bootstrap/cache" "$$app/storage/logs" "$$app/proto" "$$app/packages/ember-laravel"; \
-	  tar -xzf dist/ember-laravel.tar.gz -C "$$app/packages/ember-laravel"; \
+	  mkdir -p "$$app/bootstrap/cache" "$$app/storage/logs" "$$app/proto" "$$app/packages/ember.laravel"; \
+	  tar -xzf dist/ember.laravel.tar.gz -C "$$app/packages/ember.laravel"; \
 	  jq --arg version '$(LARAVEL)' --arg sdk '$(abspath $(PHP_SDK_DIR))' --slurpfile provider composer.json \
 	    '$(CONSUMER)' tests/composer.json > "$$app/composer.json"; \
 	  $(COMPOSER) -d "$$app" update --no-interaction --no-plugins --no-scripts --no-progress; \

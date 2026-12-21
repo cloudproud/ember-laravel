@@ -32,5 +32,5 @@ jobs:
           name: laravel
           if-no-files-found: error
           path: |
-            dist/ember-laravel.tar.gz
+            dist/ember.laravel.tar.gz
             dist/SHA256SUMS

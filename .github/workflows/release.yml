@@ -18,9 +18,9 @@ jobs:
           name: laravel
       - run: |
           sha256sum -c SHA256SUMS
-          version=$(tar -xOzf ember-laravel.tar.gz composer.json | jq -er .version)
+          version=$(tar -xOzf ember.laravel.tar.gz composer.json | jq -er .version)
           test "v$version" = "$GITHUB_REF_NAME"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Ember for Laravel $GITHUB_REF_NAME" --generate-notes ember-laravel.tar.gz SHA256SUMS
+            --title "Ember for Laravel $GITHUB_REF_NAME" --generate-notes ember.laravel.tar.gz SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
