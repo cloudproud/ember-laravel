@@ -33,6 +33,7 @@ EMBER_NODE=shop
 ```
 
 Use a new empty directory owned by the account running PHP and the scheduler, outside the web root and backups.
+The worker uses the edge API in the connection key, by default `https://edge.lab.ember.cloudproud.io` for new keys.
 Place a service-scoped enrollment connection key outside the web root, accessible to the worker. Set its path
 only in the worker environment, never in Laravel's `.env`, a command argument or cached configuration:
 
