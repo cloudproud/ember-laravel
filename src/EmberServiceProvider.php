@@ -69,6 +69,9 @@ final class EmberServiceProvider extends ServiceProvider
             if ($config->enabled) {
                 $capture = new Instrumentation($config, $settings['traces'] === true, $settings['principal'] === true);
                 $capture->listen($this->app['events']);
+                if ($this->app->resolved('db')) {
+                    array_map($capture->watch(...), $this->app['db']->getConnections());
+                }
                 if (!$this->app->runningInConsole() && !$this->app->bound(OctaneClient::class)) {
                     $capture->startWeb($this->app['request']);
                 }

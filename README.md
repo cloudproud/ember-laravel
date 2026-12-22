@@ -70,14 +70,16 @@ uses the key's URL. With `EMBER_DRIVER=ini` a non-empty `api_url` replaces the `
 ## What gets captured
 
 The HTTP operation uses the wire method and declared route, e.g. `POST /orders/{order}/refund`. Optional parameters
-use `{name}`. The requested path remains a field. Router misses with a 404 or 405 are not learned; a matched
+use `{name}` and other characters outside `A-Za-z0-9_./{}:*$[]-` become `_`. The requested path remains a field. Router misses with a 404 or 405 are not learned; a matched
 route returning 404 is ordinary traffic. Invalid templates and requests outside routing retain PHP script mapping.
-Set `EMBER_PRINCIPAL=true` to record the last authenticated identifier from Laravel's login/authentication events;
-this never overrides the operator's actor strategy. No guard is resolved on behalf of Ember.
+Set `EMBER_PRINCIPAL=true` to record the last authenticated identifier from Laravel's login/authentication events,
+or the user a token or custom guard already resolved; this never overrides the operator's actor strategy. No guard is resolved on behalf of Ember.
 
-By default a matched route produces a server span with route-action, query and Laravel HTTP client spans.
-Query spans carry driver and recognized verb, not SQL or bindings. Outgoing requests carry method, not URL or
-body. Use `EMBER_TRACES=false` when another integration already produces spans. Supply the active Ember client
+By default a matched route produces a server span with route-action, query, queue-publish and Laravel HTTP client
+spans, including failed ones and those of a streamed response or work after the response. Query spans carry the
+driver, recognized verb, server address and database name, not SQL or bindings. A statement sent to a read replica
+or one of several hosts has no address. Outgoing requests carry method, scheme, host and port, not path, query or
+body. A request records at most 111 spans, the last 32 without SELECT statements. Use `EMBER_TRACES=false` when another integration already produces spans. Supply the active Ember client
 to the PHP SDK's OpenTelemetry exporter and flush before the scope ends.
 
 Sequential Octane requests, queue jobs (including Horizon) and Artisan commands use the Composer SDK **without
