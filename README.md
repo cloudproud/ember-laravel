@@ -11,7 +11,7 @@ from the root project. You need Git and Composer, but no GitHub account or SSH k
 ```sh
 composer config repositories.ember git https://github.com/cloudproud/ember.php.git
 composer config repositories.ember.laravel git https://github.com/cloudproud/ember.laravel.git
-composer require cloudproud/ember.laravel:0.2.0
+composer require cloudproud/ember.laravel:0.3.0
 ```
 
 Composer installs the [Ember PHP SDK](https://github.com/cloudproud/ember.php) as a dependency.
