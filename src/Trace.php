@@ -18,10 +18,7 @@ use WeakMap;
  */
 final class Trace
 {
-    // Projection permits 128 spans including the root, and drops a larger trace whole. Leave some to the service.
-    private int $remaining = 111;
-    // Late writes say more about a request than its hundredth read.
-    private const RESERVED = 32;
+    private int $remaining = 511; // 512 with the root: a loop must not flood the sender.
     private ?Span $handler = null;
     /** @var WeakMap<RequestInterface,Span> */
     private WeakMap $pending;
@@ -59,7 +56,8 @@ final class Trace
         $this->query = null;
         $end = Tracer::now();
         $start = $end - (int) (max(0, $event->time ?? 0) * 1_000_000);
-        $this->statement(self::database($event->sql, $event->connection, $event->readWriteType ?? null), $start)?->end($end);
+        $this->child('db.query', Span::KIND_CLIENT,
+            self::database($event->sql, $event->connection, $event->readWriteType ?? null), $start)?->end($end);
     }
 
     public function sending(Request $request): void
@@ -129,20 +127,12 @@ final class Trace
     /** @param array<string,string|int> $attributes */
     private function child(string $name, int $kind, array $attributes = [], ?int $start = null): ?Span
     {
-        if ($this->remaining === 0) {
+        // A query loop must not hide the HTTP calls and dispatches that follow it.
+        if ($this->remaining <= ($name === 'db.query' ? 64 : 0)) {
             return null;
         }
         $this->remaining--;
         return $this->tracer->startSpan($name, $kind, $attributes, $this->handler ?? $this->root, $start);
-    }
-
-    /** @param array<string,string|int> $attributes */
-    private function statement(array $attributes, int $start): ?Span
-    {
-        if ($this->remaining <= self::RESERVED && ($attributes['db.operation.name'] ?? '') === 'SELECT') {
-            return null;
-        }
-        return $this->child('db.query', Span::KIND_CLIENT, $attributes, $start);
     }
 
     private function failQuery(): void
@@ -151,7 +141,7 @@ final class Trace
             [$attributes, $start] = $this->query;
             $this->query = null;
             // When it failed is unknown: claim no duration.
-            $this->statement($attributes, $start)?->setStatus(Span::STATUS_ERROR)->end($start);
+            $this->child('db.query', Span::KIND_CLIENT, $attributes, $start)?->setStatus(Span::STATUS_ERROR)->end($start);
         }
     }
 

@@ -79,12 +79,16 @@ By default a matched route produces a server span with route-action, query, queu
 spans, including failed ones and those of a streamed response or work after the response. Query spans carry the
 driver, recognized verb, server address and database name, not SQL or bindings. A statement sent to a read replica
 or one of several hosts has no address. Outgoing requests carry method, scheme, host and port, not path, query or
-body. A request records at most 111 spans, the last 32 without SELECT statements. Use `EMBER_TRACES=false` when another integration already produces spans. Supply the active Ember client
-to the PHP SDK's OpenTelemetry exporter and flush before the scope ends.
+body. A request, job or command records at most 512 spans, 64 of them kept free of queries. Use
+`EMBER_TRACES=false` when another integration already produces spans. Supply the active Ember client to the PHP
+SDK's OpenTelemetry exporter and flush before the scope ends.
 
 Sequential Octane requests, queue jobs (including Horizon) and Artisan commands use the Composer SDK **without
 `ember.so` in the worker process**. PHP extension requests cannot be subdivided. Use one operation at a time
 per process; concurrent coroutines are not supported. Octane uses buffered response size, or Content-Length
 when available for streams. Nested synchronous work stays in its caller's scope. Worker loops, the scheduler and
-Ember commands are not command spans. Job and command spans are not HTTP invocations and do not produce route
-profiles. Job payloads, exception messages and command arguments are not span attributes.
+Ember commands are not command spans. Ember learns each job and command as an activity of its own, with its queries,
+HTTP calls and dispatches: `App.Jobs.SendInvoice` for a job class, `artisan:migrate` for a command. A queued
+listener, mailable, notification or broadcast goes by its own class; queued closures share
+`Illuminate.Queue.CallQueuedClosure`. A job run synchronously in a request belongs to the request. Closures the
+scheduler calls in its own process are not recorded. Job payloads, exception messages and command arguments are not span attributes.

@@ -11,12 +11,13 @@ use Ember\Tracer;
 use Illuminate\Auth\Events\{Authenticated, Login};
 use Illuminate\Console\Events\{CommandFinished, CommandStarting};
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\{ConnectionEstablished, QueryExecuted};
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Client\Events\{ConnectionFailed, RequestSending, ResponseReceived};
 use Illuminate\Http\Request;
-use Illuminate\Queue\Events\{JobAttempted, JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued, JobQueueing};
+use Illuminate\Queue\Events\{JobAttempted, JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing, JobQueued, JobQueueing, JobTimedOut};
 use Illuminate\Routing\Events\{PreparingResponse, RouteMatched, Routing};
 use Illuminate\Support\Facades\Auth;
 use Laravel\Octane\Events\{RequestReceived, RequestTerminated, WorkerErrorOccurred};
@@ -35,6 +36,7 @@ final class Instrumentation
     private bool $routing = false;
     private bool $matched = false;
     private bool $identified = false;
+    private bool $guarded = false;
     private int $started = 0;
     /** @var WeakMap<Connection,true> */
     private WeakMap $connections;
@@ -102,10 +104,11 @@ final class Instrumentation
         $on(JobQueued::class, fn() => $this->trace?->queued());
         $on(JobProcessing::class, function ($e): void {
             if ($this->client === null) {
-                $this->beginWork($e->job, $e->job->resolveQueuedJobClass() ?: 'queue.job', Span::KIND_CONSUMER);
+                $class = self::jobClass($e->job);
+                $this->beginWork($e->job, $class, str_replace('\\', '.', $class), Span::KIND_CONSUMER);
             }
         });
-        $on([JobProcessed::class, JobFailed::class, JobExceptionOccurred::class, JobAttempted::class], function ($e): void {
+        $on([JobProcessed::class, JobFailed::class, JobExceptionOccurred::class, JobTimedOut::class, JobAttempted::class], function ($e): void {
             if ($this->work === $e->job) {
                 $this->close(!$e instanceof JobProcessed);
             }
@@ -113,7 +116,7 @@ final class Instrumentation
         $on(CommandStarting::class, function ($e): void {
             // Worker loops have per-job scopes. Never instrument the sender or its scheduler.
             if (!preg_match('/^(?:ember:|horizon(?:$|:)|queue:(?:work|listen)$|octane:|schedule:|serve$)/', $e->command)) {
-                $this->beginWork($e->input, 'artisan ' . $e->command, Span::KIND_INTERNAL);
+                $this->beginWork($e->input, 'artisan ' . $e->command, 'artisan:' . $e->command, Span::KIND_INTERNAL);
             }
         });
         $on(CommandFinished::class, function ($e): void {
@@ -134,16 +137,34 @@ final class Instrumentation
             $this->request = $request;
             $this->started = Tracer::now();
             // Runs before the client finishes, also when a fatal error, exit or timeout skipped the HTTP kernel.
-            register_shutdown_function(function (): void {
-                $fatal = in_array(error_get_last()['type'] ?? 0,
-                    [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true);
-                try {
-                    $this->close($fatal || http_response_code() >= 500);
-                } catch (\Throwable) {
-                    // Never replace the service's own failure.
-                }
-            });
+            $this->closeAtShutdown();
         }
+    }
+
+    private function closeAtShutdown(): void
+    {
+        $this->guarded = true;
+        register_shutdown_function(function (): void {
+            $fatal = in_array(error_get_last()['type'] ?? 0,
+                [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true);
+            try {
+                $this->close($fatal || http_response_code() >= 500);
+            } catch (\Throwable) {
+                // Never replace the service's own failure.
+            }
+        });
+    }
+
+    /** The declared class. Laravel's own wrappers name the listener, mailable, notification or event they carry. */
+    private static function jobClass(Job $job): string
+    {
+        $class = $job->resolveQueuedJobClass() ?: 'queue.job';
+        if (str_starts_with($class, 'Illuminate\\')) {
+            // A closure's or custom display name can hold anything. A class name cannot.
+            $wrapped = $job->resolveName();
+            return is_string($wrapped) && class_exists($wrapped) ? $wrapped : $class;
+        }
+        return $class;
     }
 
     /** Observes statements as they start, so one that fails is not lost. */
@@ -235,12 +256,17 @@ final class Instrumentation
         $this->trace?->end($response->getStatusCode() >= 500);
     }
 
-    private function beginWork(object $work, string $name, int $kind): void
+    private function beginWork(object $work, string $name, string $job, int $kind): void
     {
         if ($this->scope()) {
             $this->work = $work;
+            if (!$this->guarded) {
+                $this->closeAtShutdown();
+            }
+            // The end of a long name is its most specific part.
+            $job = substr(preg_replace('~[^A-Za-z0-9_./{}:*$\[\]-]~', '_', $job), -128);
             $tracer = $this->client->tracer('ember.laravel');
-            $this->trace = new Trace($tracer, $tracer->startSpan($name, $kind));
+            $this->trace = new Trace($tracer, $tracer->startSpan($name, $kind, ['ember.job' => $job]));
         }
     }
 
