@@ -92,3 +92,21 @@ HTTP calls and dispatches: `App.Jobs.SendInvoice` for a job class, `artisan:migr
 listener, mailable, notification or broadcast goes by its own class; queued closures share
 `Illuminate.Queue.CallQueuedClosure`. A job run synchronously in a request belongs to the request. Closures the
 scheduler calls in its own process are not recorded. Job payloads, exception messages and command arguments are not span attributes.
+
+## Development
+
+Use GNU Make, Composer, Git, curl, jq, protoc, and PHP CLI and CGI of the same version with curl, mbstring, XML,
+sodium and PDO SQLite:
+
+```sh
+make lint test                             # the newest Laravel this PHP supports
+make test-all                              # Laravel 12 and, on PHP 8.3 or later, 13
+make test PHP_SDK_DIR=/path/to/ember.php   # with an unpublished PHP SDK
+```
+
+The tests install the package in a fresh application. They decode its spans with the
+[Ember runtime](https://github.com/cloudproud/ember.runtime/releases) protos pinned by `runtime.version` and
+`runtime.sha256`; update them with `make runtime-update VERSION=vX.Y.Z`, which needs Cosign.
+
+Pull requests test the newest Laravel. Pushes to `main` and version tags test both. Pushing a `vX.Y.Z` tag creates
+the GitHub release once the tests pass.
