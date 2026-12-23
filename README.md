@@ -11,7 +11,7 @@ from the root project. You need Git and Composer, but no GitHub account or SSH k
 ```sh
 composer config repositories.ember git https://github.com/cloudproud/ember.php.git
 composer config repositories.ember.laravel git https://github.com/cloudproud/ember.laravel.git
-composer require cloudproud/ember.laravel:0.3.0
+composer require cloudproud/ember.laravel:0.4.0
 ```
 
 Composer installs the [Ember PHP SDK](https://github.com/cloudproud/ember.php) as a dependency.
@@ -55,6 +55,32 @@ To send to a different edge API than the one in the connection key, set `EMBER_A
 e.g. `EMBER_API_URL=https://edge.example.com`, for the PHP worker and the native sender. It follows the key URL's
 rules (http or https, loopback-only plain HTTP); an invalid value stops the worker or sender from starting. Empty
 uses the key's URL. With `EMBER_DRIVER=ini` a non-empty `api_url` replaces the `ember.api_url` ini setting.
+
+## Redact values
+
+Values you name are replaced by `[redacted]` before anything is hashed, sealed or sent. Names, counts and sizes stay.
+
+| | `.env` | `config/ember.php` |
+|---|---|---|
+| rules | `EMBER_REDACT` | `redact` |
+| identity key | `EMBER_IDENTITY_KEY_FILE` | `identity_key_file` |
+
+```dotenv
+EMBER_REDACT="query.*, !query.limit, header.referer, body.**.email"
+EMBER_IDENTITY_KEY_FILE=/etc/ember/identity.key
+```
+
+Rules name values by path. `!` keeps what a rule matches and the last matching rule wins. Values under secret
+names such as `password`, `token` or `api_key` are left out of the sealed evidence without any rule. The
+identity key is a file with 32 to 1,024 bytes of secret text; principals, client addresses and actors then leave
+as keyed hashes only you can recompute. The [PHP SDK](https://github.com/cloudproud/ember.php#redact-values)
+describes the rules and the hashes in full.
+
+They apply to `EMBER_DRIVER=php`, where `ember:drain` needs them in its environment and access to the key file,
+and to `EMBER_DRIVER=native`, which needs the native library of SDK 0.7.0 or later. With `EMBER_DRIVER=ini` they
+replace the ini settings `ember.redact` and `ember.identity_key_file`. The host agent and `ember.so` ignore
+them: set the rules in the agent. Invalid settings stop delivery, not your application: `ember:drain` reports
+the `reason` `redaction`.
 
 ## Existing installations and other drivers
 

@@ -15,6 +15,9 @@ final class Drain extends WorkerCommand
     {
         $report = $worker->runOnce();
         $this->line(json_encode($report, JSON_THROW_ON_ERROR));
+        if ($report['reason'] === 'redaction') {
+            $this->error('Nothing was sent. Check EMBER_REDACT and EMBER_IDENTITY_KEY_FILE.');
+        }
         return in_array($report['reason'], ['ok', 'empty', 'busy'], true) && !$report['dropped']
             ? self::SUCCESS : self::FAILURE;
     }

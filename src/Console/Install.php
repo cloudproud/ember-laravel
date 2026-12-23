@@ -17,7 +17,7 @@ final class Install extends WorkerCommand
         try {
             $worker->prepare();
         } catch (RuntimeException) {
-            $this->error('Cannot prepare queue. Check the existing private directory (0700), key file and node.');
+            $this->error('Cannot prepare queue. Check the existing private directory (0700), key file, node and redaction settings.');
             return self::FAILURE;
         }
         $this->info('Queue ready.');

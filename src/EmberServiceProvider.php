@@ -24,8 +24,10 @@ final class EmberServiceProvider extends ServiceProvider
                 $config = Config::fromIni();
                 $config->enabled = $enabled && $config->enabled;
                 $config->service = (string) $settings['service'];
-                if (trim((string) $settings['api_url']) !== '') {
-                    $config->apiUrl = trim((string) $settings['api_url']);
+                foreach (['api_url' => 'apiUrl', 'redact' => 'redact', 'identity_key_file' => 'identityKeyFile'] as $key => $name) {
+                    if (trim((string) $settings[$key]) !== '') {
+                        $config->$name = trim((string) $settings[$key]);
+                    }
                 }
                 return $config;
             }
@@ -44,7 +46,8 @@ final class EmberServiceProvider extends ServiceProvider
                 node: $driver === 'native' ? (string) $settings['node'] : '',
                 nativeLibrary: (string) $settings['native_library'],
                 phpQueue: $driver === 'php' ? (string) $settings['queue_path'] : '',
-                apiUrl: trim((string) $settings['api_url']),
+                apiUrl: trim((string) $settings['api_url']), redact: trim((string) $settings['redact']),
+                identityKeyFile: trim((string) $settings['identity_key_file']),
             );
         });
     }

@@ -5,10 +5,10 @@ include runtime.mk
 PHP ?= php
 COMPOSER ?= composer
 LARAVEL ?= ^12.0 || ^13.0
-# A checkout of ember.php to test instead of its published release.
+# A checkout of ember.php to test instead of its published release, as the version composer.json requires.
 PHP_SDK_DIR ?=
 CONSUMER := .require["laravel/framework"] = $$laravel | if $$sdk == "" then . else \
-	.repositories["ember.php"] = {type: "path", url: $$sdk} | .require["cloudproud/ember.php"] = "*@dev" end
+	.repositories["ember.php"] = {type: "path", url: $$sdk, options: {versions: {"cloudproud/ember.php": $$version}}} | .require["cloudproud/ember.php"] = "*@dev" end
 
 .PHONY: lint test test-all
 
@@ -21,7 +21,8 @@ test: runtime
 	@set -e; app=$$(mktemp -d); trap 'rm -rf "$$app"' EXIT; \
 	  mkdir -p "$$app/bootstrap/cache" "$$app/storage/logs" "$$app/proto" "$$app/packages/ember.laravel"; \
 	  cp -r composer.json config src "$$app/packages/ember.laravel/"; \
-	  jq --arg laravel '$(LARAVEL)' --arg sdk '$(abspath $(PHP_SDK_DIR))' '$(CONSUMER)' tests/composer.json > "$$app/composer.json"; \
+	  jq --arg laravel '$(LARAVEL)' --arg sdk '$(abspath $(PHP_SDK_DIR))' \
+	    --arg version "$$(jq -r '.require["cloudproud/ember.php"] | ltrimstr("^")' composer.json).x-dev" '$(CONSUMER)' tests/composer.json > "$$app/composer.json"; \
 	  $(COMPOSER) -d "$$app" update --no-interaction --no-plugins --no-scripts --no-progress --quiet; \
 	  (cd "$(RUNTIME_DIR)/proto" && protoc -I . --php_out="$$app/proto" ember/v1/event.proto ember/v1/sensor.proto \
 	    opentelemetry/proto/*/v1/*.proto opentelemetry/proto/collector/trace/v1/*.proto); \

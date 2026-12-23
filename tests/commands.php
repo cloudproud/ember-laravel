@@ -46,6 +46,17 @@ use Symfony\Component\Console\Output\BufferedOutput;
         check($report === ['accepted' => 0, 'dropped' => 0, 'reason' => 'empty', 'lastSuccess' => null],
             'Empty drain must report no delivery');
 
+        // The settings must reach the worker: it refuses invalid ones before it takes anything from the queue.
+        ini_set('error_log', '/dev/null');
+        foreach (['ember.redact' => '!', 'ember.identity_key_file' => $tmp . '/missing.key'] as $key => $value) {
+            config([$key => $value]);
+            $call('ember:install', 1);
+            $text = $call('ember:drain', 1);
+            check(str_contains($text, '"reason":"redaction"') && str_contains($text, 'EMBER_REDACT'), "$key did not stop the worker");
+            config([$key => '']);
+        }
+        ini_restore('error_log');
+
         file_put_contents($queue . '/0', 'incomplete');
         config(['ember.node' => 'other']);
         $call('ember:install', 1);

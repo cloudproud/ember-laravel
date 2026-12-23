@@ -39,7 +39,8 @@ abstract class WorkerCommand extends Command
             $this->error('Set EMBER_WORKER_KEY_FILE to an absolute path in the worker environment only.');
             return self::FAILURE;
         }
-        return $this->runWorker(new Worker($queue, $keyFile, $node, apiUrl: (string) $config->apiUrl));
+        return $this->runWorker(new Worker($queue, $keyFile, $node, apiUrl: $config->apiUrl,
+            redact: $config->redact, identityKeyFile: $config->identityKeyFile));
     }
 
     abstract protected function runWorker(Worker $worker): int;
