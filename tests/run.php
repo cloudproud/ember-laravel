@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Ember\Client;
 use Ember\Config;
+use Ember\V1\Event;
 use Ember\V1\Submission;
 use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\GenericUser;
@@ -121,7 +122,13 @@ $send = static function (string $uri, string $verb, int $status) use ($app, $soc
 };
 [$event, $spans, $first] = $send('/orders/123/refund', 'POST', 201);
 $operation = 'POST /orders/{order}/refund/{method}';
-check($event->getOperation() === $operation && $event->getPrincipal() === '42' && $event->getActor() === '', 'Route and principal');
+$pairs = static function (Event $event): array {
+    foreach ($event->getOperation() as $pair) {
+        $out[] = [$pair->getKey(), $pair->getValue()];
+    }
+    return $out;
+};
+check($pairs($event) === [['method', 'POST'], ['route', '/orders/{order}/refund/{method}']] && $event->getPrincipal() === '42' && $event->getActor() === '', 'Route and principal');
 check($event->getParts()[0]->getPairs()[0]->getValue() === '/orders/123/refund'
     && $event->getParts()[3]->getData() === '{"amount":2}' && $event->getParts()[4]->getPairs()[1]->getValue() === '2',
     'Request-local path, body or response size lost');
@@ -136,10 +143,10 @@ check($spans['http.client']->getParentSpanId() === $handler->getSpanId()
     && $spans['http.client']->getStatus()->getCode() === 2, 'Outbound HTTP failure');
 [$event, , $second] = $send('/orders/24', 'GET', 404);
 check($event->getPrincipal() === '' && $first !== $second && !$event->getUnmatched()
-    && $event->getOperation() === 'GET /orders/{order}', 'Matched 404 or cross-request state');
+    && $pairs($event) === [['method', 'GET'], ['route', '/orders/{order}']], 'Matched 404 or cross-request state');
 foreach ([['/missing', 404], ['/orders/24', 405]] as [$uri, $status]) {
     [$event] = $send($uri, 'PUT', $status);
-    check($event->getUnmatched() && $event->getOperation() === 'PUT /index.php', 'Unmatched route');
+    check($event->getUnmatched() && $pairs($event) === [['method', 'PUT'], ['route', '/index.php']], 'Unmatched route');
 }
 [, $failed] = $send('/fail', 'GET', 500);
 check($failed['GET /fail']->getStatus()->getCode() === 2, 'Server failure not recorded');
@@ -173,7 +180,7 @@ foreach (['normal', 'existing', 'no-traces', 'disabled', 'unavailable'] as $mode
         check(stream_socket_recvfrom($socket, 1) === false, 'Unexpected fallback transport');
     } else {
         [$event] = capture($socket, true, $mode !== 'no-traces');
-        check($event->getOperation() === 'GET /orders/{order}' && $event->getParts()[4]->getPairs()[1]->getValue() === '9',
+        check($pairs($event) === [['method', 'GET'], ['route', '/orders/{order}']] && $event->getParts()[4]->getPairs()[1]->getValue() === '9',
             'CGI shutdown capture');
     }
 }
