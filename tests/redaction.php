@@ -30,7 +30,7 @@ mkdir($queue, 0700);
 file_put_contents($identity, $key);
 putenv('EMBER_WORKER_KEY_FILE=' . $edge->keyFile);
 foreach (['EMBER_ENABLED' => 'true', 'EMBER_DRIVER' => 'php', 'EMBER_QUEUE_PATH' => $queue, 'EMBER_NODE' => 'shop',
-    'EMBER_PRINCIPAL' => 'true', 'EMBER_REDACT' => 'query.*, !query.limit, body.credential.value, span.server.address',
+    'EMBER_PRINCIPAL' => 'true', 'EMBER_REDACT' => 'query.*, !query.limit, body.payment.value, span.server.address',
     'EMBER_IDENTITY_KEY_FILE' => $identity, 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
     'APP_KEY' => 'base64:' . base64_encode(random_bytes(32)), 'LOG_CHANNEL' => 'stderr', 'CACHE_STORE' => 'array'] as $name => $value) {
     $_ENV[$name] = $value;
@@ -48,10 +48,12 @@ Route::post('orders/{order}', static function () {
     return response('hunter-output', 201);
 });
 $body = ['user' => ['email' => 'ann@shop.test', 'password' => 'hunter-password', 'cards' => [['token' => ['value' => 'hunter-token']], ['value' => 'blue']]],
-    'credential' => ['value' => 'hunter-credential', 'kind' => 'card'], 'value' => 'green'];
+    'credential' => ['value' => 'hunter-credential'], 'payment' => ['value' => 'hunter-payment', 'kind' => 'card'], 'value' => 'green',
+    'dsn' => 'mysql://shop:hunter-dsn@db.test/shop', 'settings' => '{"client_secret":"hunter-json","color":"red"}'];
 $request = Request::create('/orders/7?q=hunter-search&limit=25', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json',
     'HTTP_AUTHORIZATION' => 'Bearer hunter-authorization', 'HTTP_COOKIE' => 'laravel_session=hunter-cookie',
-    'HTTP_X_XSRF_TOKEN' => 'hunter-xsrf', 'HTTP_X_API_KEY' => 'hunter-key', 'HTTP_X_TENANT' => 'north'],
+    'HTTP_X_XSRF_TOKEN' => 'hunter-xsrf', 'HTTP_X_API_KEY' => 'hunter-key', 'HTTP_X_TENANT' => 'north',
+    'HTTP_REFERER' => 'https://shop.test/verify?signature=hunter-referer&page=2'],
     json_encode($body, JSON_THROW_ON_ERROR));
 $gateway = new ApplicationGateway($app, clone $app);
 $response = $gateway->handle($request);
@@ -89,18 +91,21 @@ foreach ($event->getParts() as $part) {
     }
 }
 foreach (['path.uri' => '/orders/7', 'query.q' => '[redacted]', 'query.limit' => '25', 'header.x-xsrf-token' => '[redacted]',
-    'header.x-api-key' => '[redacted]', 'header.x-tenant' => 'north', 'header.content-type' => 'application/json',
+    'header.x-api-key' => '[redacted]', 'header.x-tenant' => 'north',
+    'header.referer' => 'https://shop.test/verify?signature=[redacted]&page=2', 'header.content-type' => 'application/json',
     'response.status' => '201'] as $name => $value) {
     check($pairs[$name] === $value, "$name: " . $pairs[$name]);
 }
-$body['user']['password'] = $body['user']['cards'][0]['token']['value'] = $body['credential']['value'] = '[redacted]';
+$body['user']['password'] = $body['user']['cards'][0]['token']['value'] = $body['credential']['value'] = $body['payment']['value'] = '[redacted]';
+$body['dsn'] = 'mysql://shop:[redacted]@db.test/shop';
+$body['settings'] = '{"client_secret":"[redacted]","color":"red"}';
 check(json_decode($event->getParts()[3]->getData(), true) === $body, 'Body: ' . $event->getParts()[3]->getData());
 check($spans['POST /orders/{order}'] === ['http.request.method' => 'POST', 'http.route' => '/orders/{order}']
     && $spans['db.query'] === ['db.system.name' => 'sqlite', 'db.operation.name' => 'SELECT']
     && $spans['http.client'] === ['http.request.method' => 'POST', 'url.scheme' => 'https', 'server.address' => '[redacted]']
     && $spans['Refund'] === ['ember.job' => 'Refund'], 'Spans: ' . json_encode($spans));
-// Laravel's password reset link holds its token in the path, a signed URL its signature in the query: rules the README names.
-config(['ember.redact' => 'path.uri, *signature*']);
+// Laravel's password reset link holds its token in the path, which needs a rule. A signed URL's signature needs none.
+config(['ember.redact' => 'path.uri']);
 Route::get('reset-password/{token}', static fn() => 'form');
 $request = Request::create('/reset-password/hunter-reset?expires=1700000000&signature=hunter-signature&color=blue');
 $gateway = new ApplicationGateway($app, clone $app);

@@ -70,17 +70,18 @@ EMBER_REDACT="query.*, !query.limit, header.referer, body.**.email"
 EMBER_IDENTITY_KEY_FILE=/etc/ember/identity.key
 ```
 
-Rules name values by path. `!` keeps what a rule matches and the last matching rule wins. A value needs no rule when
-its name, or the name of a field around it, contains `pass`, `pwd`, `secret`, `token`, `apikey`, `api_key`, `api-key`,
-`authorization`, `cookie` or `session`: it is left out of the sealed evidence. Name other secrets yourself:
+Rules name values by path. `!` keeps what a rule matches and the last matching rule wins.
+
+**Without any rule**, values under secret names such as `password`, `_token`, `credential`, `api_key` or `signature`
+stay out of the sealed evidence, and so does everything in a field of that name. So do secrets the SDK recognizes
+inside other values: passwords in URLs and connection strings, `token=…` in a URL or query, and secret fields of JSON
+in a string. Add rules for what has no telling name:
 
 | Secret | Rule |
 |---|---|
-| the signature of a signed URL | `*signature*` |
 | a token in the path, as in `/reset-password/{token}` | `path.uri` |
-| a URL with a token that the browser sends along | `header.referer` |
-| credentials, one-time codes | `*credential*`, `*.otp` |
 | a field with a general name, only where it is secret | `body.payment.value`, `body.**.pin.value` |
+| free text that can quote a secret | `body.message` |
 
 A field called `value` is ordinary data, so Ember keeps it unless a rule or a secret name around it says otherwise:
 `{"token": {"value": "…"}}` needs no rule. Rules apply before Ember learns, so it no longer sees changes in what they
@@ -91,10 +92,10 @@ as keyed hashes only you can recompute. The [PHP SDK](https://github.com/cloudpr
 describes the rules and the hashes in full.
 
 They apply to `EMBER_DRIVER=php`, where `ember:drain` needs them in its environment and access to the key file,
-and to `EMBER_DRIVER=native`, which needs the native library of SDK 0.7.0 or later. With `EMBER_DRIVER=ini` they
+and to `EMBER_DRIVER=native`, which needs the native library of SDK 0.8.0 or later. With `EMBER_DRIVER=ini` they
 replace the ini settings `ember.redact` and `ember.identity_key_file`. The host agent and `ember.so` ignore
-them: set the rules in the agent. `ember:status` shows which settings are present and warns when they are ignored. Invalid settings stop delivery, not your application: `ember:drain` reports
-the `reason` `redaction`.
+them: set the rules in the agent. `ember:status` shows which settings are present and warns when they are ignored.
+Invalid settings stop delivery, not your application: `ember:drain` reports the `reason` `redaction`.
 
 ## Existing installations and other drivers
 
