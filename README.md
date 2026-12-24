@@ -11,7 +11,7 @@ from the root project. You need Git and Composer, but no GitHub account or SSH k
 ```sh
 composer config repositories.ember git https://github.com/cloudproud/ember.php.git
 composer config repositories.ember.laravel git https://github.com/cloudproud/ember.laravel.git
-composer require cloudproud/ember.laravel:0.5.0
+composer require cloudproud/ember.laravel:0.6.0
 ```
 
 Composer installs the [Ember PHP SDK](https://github.com/cloudproud/ember.php) as a dependency.
@@ -92,7 +92,7 @@ as keyed hashes only you can recompute. The [PHP SDK](https://github.com/cloudpr
 describes the rules and the hashes in full.
 
 They apply to `EMBER_DRIVER=php`, where `ember:drain` needs them in its environment and access to the key file,
-and to `EMBER_DRIVER=native`, which needs the native library of SDK 0.8.0 or later. With `EMBER_DRIVER=ini` they
+and to `EMBER_DRIVER=native`, which needs the native library of SDK 0.9.0 or later. With `EMBER_DRIVER=ini` they
 replace the ini settings `ember.redact` and `ember.identity_key_file`. The host agent and `ember.so` ignore
 them: set the rules in the agent. `ember:status` shows which settings are present and warns when they are ignored.
 Invalid settings stop delivery, not your application: `ember:drain` reports the `reason` `redaction`.

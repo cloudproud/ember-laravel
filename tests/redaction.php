@@ -70,7 +70,7 @@ check(!str_contains(implode('', $evidence), 'hunter'), 'A secret left the applic
 
 $event = $spans = null;
 foreach ($evidence as $bytes) {
-    if (str_contains($bytes, 'POST /orders/{order}') && str_contains($bytes, 'x-tenant')) {
+    if (str_contains($bytes, 'x-tenant')) {
         $event = new Event();
         $event->mergeFromString($bytes);
         continue;
@@ -84,6 +84,7 @@ foreach ($evidence as $bytes) {
     $spans[$span->getName()] ??= [];
 }
 check($event !== null && $event->getPrincipal() === hash_hmac('sha256', 'user:42', $key), 'The principal is not a keyed hash');
+check([...array_map(static fn($pair) => $pair->getValue(), iterator_to_array($event->getOperation()))] === ['POST', '/orders/{order}'], 'Operation');
 $pairs = [];
 foreach ($event->getParts() as $part) {
     foreach ($part->getPairs() as $pair) {
