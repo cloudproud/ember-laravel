@@ -30,6 +30,13 @@ final class Status extends Command
         $this->line('Traces: ' . (config('ember.traces') ? 'on' : 'off'));
         $this->line('Principal: ' . (config('ember.principal') ? 'on' : 'off'));
 
+        $redaction = array_keys(array_filter(['rules' => trim($config->redact), 'identity key' => trim($config->identityKeyFile)],
+            static fn(string $setting): bool => $setting !== ''));
+        $this->line('Redaction: secret names' . implode('', array_map(static fn(string $name): string => ", $name", $redaction)));
+        if ($redaction && in_array($backend, ['agent', 'extension'], true)) {
+            $this->warn('The ' . $backend . ' ignores EMBER_REDACT and EMBER_IDENTITY_KEY_FILE. Set the rules in the host agent.');
+        }
+
         if ($backend === 'php') {
             $last = Worker::lastSuccess($config->phpQueue);
             $this->line('Last acknowledgement: ' . ($last === null ? 'unknown' : gmdate(DATE_RFC3339, $last)));

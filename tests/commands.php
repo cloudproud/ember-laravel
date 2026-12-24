@@ -79,7 +79,16 @@ use Symfony\Component\Console\Output\BufferedOutput;
         config(['ember.enabled' => true, 'ember.driver' => 'agent']);
         $call('ember:install', 1);
         $call('ember:drain', 1);
-        check(str_contains($call('ember:status', 0), 'SDK backend: agent'), 'Status must resolve the selected transport');
+        $status = $call('ember:status', 0);
+        check(str_contains($status, 'SDK backend: agent') && !str_contains($status, 'ignores'), 'Status must resolve the selected transport');
+        config(['ember.redact' => 'query.private']);
+        $status = $call('ember:status', 0);
+        check(str_contains($status, 'The agent ignores EMBER_REDACT') && !str_contains($status, 'private'),
+            'Status must say that the agent ignores the rules');
+        config(['ember.driver' => 'php']);
+        $status = $call('ember:status', 0);
+        check(str_contains($status, 'Redaction: secret names, rules') && !str_contains($status, 'ignores'), 'The PHP worker applies the rules');
+        config(['ember.redact' => '']);
         config(['ember.driver' => 'emberkey1_invalid']);
         $call('ember:status', 1);
     } finally {
