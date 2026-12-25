@@ -98,6 +98,7 @@ foreach ($env as $key => $value) {
 $app = Application::configure($tmp)->withMiddleware()->withExceptions()->create();
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
+restore_exception_handler(); // Laravel's renders a failed check and exits 0.
 if (isset($argv[2])) {
     $drains = array_filter($app->make(Schedule::class)->events(),
         static fn($event) => str_contains($event->command ?? '', 'ember:drain') && $event->expression === '* * * * *');
@@ -170,10 +171,10 @@ foreach (json_decode(file_get_contents(__DIR__ . '/vectors/operations.json'), tr
     // PHP learns that a client left only from output, so an aborted request ends as any other.
     $status = $case['response'] ?? $case['status'];
     if ($case['route'] !== null) {
-        [$path, $method] = array_reverse(explode(' ', $case['route'])) + [1 => null];
+        [$template, $method] = array_reverse(explode(' ', $case['route'])) + [1 => null];
         $mount = $case['mount'] ?? '';
-        Route::prefix($mount)->group(static function () use ($case, $path, $method, $mount, $status): void {
-            Route::match([$method ?? $case['request']['method']], substr($path, strlen($mount)),
+        Route::prefix($mount)->group(static function () use ($case, $template, $method, $mount, $status): void {
+            Route::match([$method ?? $case['request']['method']], substr($template, strlen($mount)),
                 static fn() => ($case['ends'] ?? '') === 'handler_failed' ? throw new Exception('synthetic') : response('', $status));
         });
     }

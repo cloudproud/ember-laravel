@@ -38,6 +38,7 @@ foreach (['EMBER_ENABLED' => 'true', 'EMBER_DRIVER' => 'php', 'EMBER_QUEUE_PATH'
 $app = Application::configure($tmp)->withMiddleware()->withExceptions()->create();
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
+restore_exception_handler(); // Laravel's renders a failed check and exits 0.
 check($kernel->call('ember:install') === 0, 'The queue was not prepared');
 
 Route::post('orders/{order}', static function () {
