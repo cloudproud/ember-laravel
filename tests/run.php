@@ -10,10 +10,12 @@ use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\{JobProcessing, JobProcessed, JobFailed};
 use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\{DB, Http, Route};
 use Laravel\Octane\ApplicationGateway;
 use Opentelemetry\Proto\Collector\Trace\V1\ExportTraceServiceRequest;
@@ -67,6 +69,15 @@ function attributes($span): array
     return $out;
 }
 
+/** Answers one path without a route, as maintenance pages and redirects do. */
+final class AnswersAbout
+{
+    public function handle(Request $request, Closure $next)
+    {
+        return $request->path() === 'about' ? response('') : $next($request);
+    }
+}
+
 $tmp = $argv[1];
 $loader = require $tmp . '/vendor/autoload.php';
 $loader->addPsr4('', $tmp . '/proto');
@@ -110,7 +121,7 @@ Route::post('orders/{order}/refund/{method?}', static function () {
 });
 Route::get('orders/{order}', static fn() => abort(404));
 Route::get('fail', static fn() => response('failed', 500));
-$send = static function (string $uri, string $verb, int $status) use ($app, $socket): array {
+$send = static function (string $uri, string $verb, int $status, ?bool $matched = null) use ($app, $socket): array {
     $request = Request::create($uri, $verb, [], [], [], ['CONTENT_TYPE' => 'application/json',
         'HTTP_AUTHORIZATION' => 'Bearer sensitive', 'HTTP_ACCEPT' => 'application/json'], '{"amount":2}');
     $gateway = new ApplicationGateway($app, clone $app);
@@ -118,7 +129,7 @@ $send = static function (string $uri, string $verb, int $status) use ($app, $soc
     check($response->getStatusCode() === $status, "Unexpected status for $uri: " . $response->getStatusCode());
     $gateway->terminate($request, $response);
     check(Client::current() === null, 'Octane retained the previous request');
-    return capture($socket, true, $uri !== '/missing' && $status !== 405);
+    return capture($socket, true, $matched ?? ($uri !== '/missing' && $status !== 405));
 };
 [$event, $spans, $first] = $send('/orders/123/refund', 'POST', 201);
 $operation = 'POST /orders/{order}/refund/{method}';
@@ -150,6 +161,30 @@ foreach ([['/missing', 404], ['/orders/24', 405]] as [$uri, $status]) {
 }
 [, $failed] = $send('/fail', 'GET', 500);
 check($failed['GET /fail']->getStatus()->getCode() === 2, 'Server failure not recorded');
+
+// Every HTTP case of the operation standard, judged by its own checker (needs Python 3).
+$app->make(HttpKernel::class)->pushMiddleware(AnswersAbout::class);
+$results = [];
+foreach (json_decode(file_get_contents(__DIR__ . '/vectors/operations.json'), true)['cases'] as $case) {
+    $app['router']->setRoutes(new RouteCollection());
+    // PHP learns that a client left only from output, so an aborted request ends as any other.
+    $status = $case['response'] ?? $case['status'];
+    if ($case['route'] !== null) {
+        [$path, $method] = array_reverse(explode(' ', $case['route'])) + [1 => null];
+        $mount = $case['mount'] ?? '';
+        Route::prefix($mount)->group(static function () use ($case, $path, $method, $mount, $status): void {
+            Route::match([$method ?? $case['request']['method']], substr($path, strlen($mount)),
+                static fn() => ($case['ends'] ?? '') === 'handler_failed' ? throw new Exception('synthetic') : response('', $status));
+        });
+    }
+    ['method' => $method, 'target' => $target] = $case['request'];
+    [$event] = $send($target, $method, $case['status'], $case['route'] !== null && $case['status'] !== 405);
+    $results[$case['name']] = json_decode($event->serializeToJsonString(), true);
+}
+file_put_contents($tmp . '/operations.json', json_encode($results, JSON_THROW_ON_ERROR));
+$checker = new Process(['python3', __DIR__ . '/conformance/operations.py', 'cases', $tmp . '/operations.json']);
+check($checker->run() === 0, $checker->getOutput() . $checker->getErrorOutput());
+echo $checker->getOutput();
 
 $last = null;
 foreach ([true, false] as $failed) {
