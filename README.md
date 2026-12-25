@@ -112,7 +112,7 @@ Invalid settings stop delivery, not your application: `ember:drain` reports the 
 
 The HTTP operation uses the wire method and declared route, e.g. `POST /orders/{order}/refund`. Optional parameters
 use `{name}` and other characters outside `A-Za-z0-9_./{}:*$[]-` become `_`. The requested path remains a field. Router misses with a 404 or 405 are not learned; a matched
-route returning 404 is ordinary traffic. Invalid templates and requests outside routing retain PHP script mapping.
+route returning 404 is ordinary traffic. This follows Ember's operation standard 1.0 with full capture. Invalid templates and requests outside routing retain PHP script mapping.
 Set `EMBER_PRINCIPAL=true` to record the last authenticated identifier from Laravel's login/authentication events,
 or the user a token or custom guard already resolved; this never overrides the operator's actor strategy. No guard is resolved on behalf of Ember.
 
